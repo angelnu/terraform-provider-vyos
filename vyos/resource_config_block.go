@@ -129,24 +129,30 @@ func resourceConfigBlockUpdate(ctx context.Context, d *schema.ResourceData, m in
 	old_configs := o.(map[string]interface{})
 	new_configs := n.(map[string]interface{})
 
+	// Attributes present before but no longer configured must be removed.
 	deleted_attrs := []string{}
-
 	for old_attr := range old_configs {
-		value, ok := new_configs[old_attr]
-		_ = value
-		if !ok {
+		if _, ok := new_configs[old_attr]; !ok {
 			deleted_attrs = append(deleted_attrs, old_attr)
 		}
 	}
 
-	errDel := c.Config.Delete(ctx, path, deleted_attrs)
-	if errDel != nil {
-		return diag.FromErr(errDel)
+	// Apply the new settings before deleting the removed ones: set and delete
+	// are two separate commits, and deleting first can leave an invalid
+	// intermediate configuration that VyOS refuses to commit (the same
+	// reasoning as in resourceConfigBlockTreeUpdate).
+	if len(new_configs) > 0 {
+		errSet := c.Config.Set(ctx, path, new_configs)
+		if errSet != nil {
+			return diag.FromErr(errSet)
+		}
 	}
 
-	errSet := c.Config.Set(ctx, path, new_configs)
-	if errSet != nil {
-		return diag.FromErr(errSet)
+	if len(deleted_attrs) > 0 {
+		errDel := c.Config.Delete(ctx, path, deleted_attrs)
+		if errDel != nil {
+			return diag.FromErr(errDel)
+		}
 	}
 
 	p.conditionalSave(ctx)
