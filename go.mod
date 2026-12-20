@@ -3,7 +3,7 @@ module github.com/angelnu/terraform-provider-vyos
 go 1.23.7
 
 require (
-	github.com/foltik/vyos-client-go v0.4.3-0.20230628033509-5944c2819b30
+	github.com/foltik/vyos-client-go v0.5.0
 	github.com/hashicorp/terraform-plugin-docs v0.21.0
 	github.com/hashicorp/terraform-plugin-sdk/v2 v2.36.1
 )
@@ -83,3 +83,5 @@ require (
 	gopkg.in/yaml.v2 v2.3.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
+
+replace github.com/foltik/vyos-client-go => github.com/angelnu/vyos-client-go v0.5.0

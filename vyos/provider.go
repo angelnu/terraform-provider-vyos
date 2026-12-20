@@ -3,10 +3,7 @@ package vyos
 import (
 	"context"
 	"crypto/tls"
-	"errors"
 	"net/http"
-	"strings"
-	"sync"
 	"time"
 
 	"github.com/foltik/vyos-client-go/client"
@@ -65,9 +62,6 @@ func Provider() *schema.Provider {
 type ProviderClass struct {
 	schema *schema.ResourceData
 	client *client.Client
-
-	_showCacheMutex *sync.Mutex
-	_showCache      *map[string]any
 }
 
 func providerConfigure(ctx context.Context, d *schema.ResourceData) (interface{}, diag.Diagnostics) {
@@ -87,7 +81,7 @@ func providerConfigure(ctx context.Context, d *schema.ResourceData) (interface{}
 		c = client.NewWithClient(cc, url, key)
 	}
 
-	return &ProviderClass{d, c, &sync.Mutex{}, nil}, diag.Diagnostics{}
+	return &ProviderClass{d, c}, diag.Diagnostics{}
 }
 
 func (p *ProviderClass) conditionalSave(ctx context.Context) {
@@ -103,37 +97,15 @@ func (p *ProviderClass) conditionalSave(ctx context.Context) {
 	}
 }
 
+// ShowCached returns the configuration at `path`.
+//
+// With the `cache` option enabled it reads the whole configuration tree once
+// through the client's ShowAny, which caches it, preserves list/tag nodes and
+// is invalidated by the client on every write. With the cache disabled it does
+// a single-path read with Show.
 func (p *ProviderClass) ShowCached(ctx context.Context, path string) (any, error) {
-	cache := p.schema.Get("cache").(bool)
-
-	if !cache {
-		return p.client.Config.Show(ctx, path)
+	if p.schema.Get("cache").(bool) {
+		return p.client.Config.ShowAny(ctx, path)
 	}
-
-	p._showCacheMutex.Lock()
-	if p._showCache == nil {
-		c := *p.client
-		showCache, err := c.Config.Show(ctx, "")
-		if err != nil {
-			return showCache, err
-		}
-		switch value := showCache.(type) {
-		case map[string]any:
-			p._showCache = &value
-		default:
-			return nil, errors.New("Configuration is not a map")
-		}
-	}
-	p._showCacheMutex.Unlock()
-
-	var val any = *p._showCache
-	for _, component := range strings.Split(path, " ") {
-		obj, ok := val.(map[string]any)[component]
-		if !ok {
-			return nil, nil
-		}
-		val = obj
-	}
-	return val, nil
-
+	return p.client.Config.Show(ctx, path)
 }

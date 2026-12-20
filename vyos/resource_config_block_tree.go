@@ -238,8 +238,14 @@ func resourceConfigBlockTreeUpdate(ctx context.Context, d *schema.ResourceData, 
 	for command, old_value := range old_comands {
 		new_value, ok := new_comands[command]
 		if !ok {
-			// Not found in new config - delete commpletly
-			if len(command) > len(path) {
+			// Not found in new config - delete completely.
+			//
+			// NOTE: `command` is relative to the resource `path` (the full
+			// path is assembled later by Delete), so guard against the
+			// empty/root key only. Comparing lengths against the full
+			// resource path silently skipped every delete whose subtree was
+			// shorter than the path.
+			if len(command) > 0 {
 				// Do not delete path
 				delete_commands[command] = ""
 			}
@@ -253,9 +259,9 @@ func resourceConfigBlockTreeUpdate(ctx context.Context, d *schema.ResourceData, 
 						break
 					}
 				}
-				// Only delete if old value not in new config AND this
-				// command is bellow the resource path
-				if !found && len(command) > len(path) {
+				// Only delete if old value not in new config and the
+				// command is below the resource path (non-empty key)
+				if !found && len(command) > 0 {
 					delete_commands[command] = old_value_part
 				}
 			}
@@ -284,8 +290,10 @@ func resourceConfigBlockTreeUpdate(ctx context.Context, d *schema.ResourceData, 
 					break
 				}
 			}
-			if !found && len(parent) > len(path) {
-				// Delete parent if not done already
+			if !found && len(parent) > 0 {
+				// Delete parent (the whole now-empty subtree) in the same
+				// commit - otherwise VyOS rejects the commit with an
+				// "empty node" validation error
 				if _, ok := delete_commands[parent]; !ok {
 					delete_commands[parent] = ""
 				}
